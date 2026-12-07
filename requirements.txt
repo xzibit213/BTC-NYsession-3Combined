@@ -1,0 +1,5 @@
+binance-futures-connector
+websocket-client
+python-dotenv
+pandas
+numpy
