@@ -1,122 +1,219 @@
-# BTCUSDT 5m Live Trader Agent
+# BTC NY Session — Multi-Asset Quant Trader
 
-An AI-agent-ready live forward-testing trader for **Binance USD-M Futures** (`BTCUSDT`, `5m` timeframe), running **3 parallel quantitative strategies** during the **13:00–21:00 UTC** New York session (7 days/week) with SQLite logging, CSV/HTML daily reports, and built-in onboarding for **Antigravity** and **Claude Code**.
+A research and **Binance USD-M Futures Testnet-only** trading system for three baseline strategies, 15 perpetual contracts, broker-audited accounting, realistic backtesting, and walk-forward research.
 
----
+> **Safety:** Mainnet is disabled. No strategy has been promoted based on research results. Testnet performance does not establish profitability or justify real-money trading.
 
-## Features
+## What is new
 
-- **Agent-First IDE Integration**: Includes workspace rules, skills, and subagent definitions (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/live-trader/`, `.claude/`) so opening this repo in **Antigravity** or **Claude Code** automatically gives you an interactive setup & operations assistant.
-- **3 Parallel Strategies** (independent paper balance tracking + real Binance Futures market orders):
-  - **`BIAS_L`** (`13:00–16:00 UTC`, `$120/unit`): First-hour long bias, 50% position reduction on opposite candle color, flip on same-color continuation.
-  - **`TP0.005`** (`13:00–21:00 UTC`, `$150/unit`): Candle-color directional entry, 50% reduction on color change, 50 bps take-profit.
-  - **`GRID25_10`** (`13:00–21:00 UTC`, `$110/unit`): Directional logic + grid averaging every 25 bps adverse move (up to 10 levels / max 10 units).
-- **Automatic 200-Candle Warmup**: Backfills the latest 200 closed `5m` klines via REST at startup (`EMA200`, `ATR14`, `Donchian20`) so indicators are immediately ready before the `13:00 UTC` session.
-- **Safe by Default**: Defaults to **Binance Futures Testnet** (`BINANCE_TESTNET=true`). Mainnet requires both `BINANCE_TESTNET=false` in `.env` and `--confirm-mainnet` on the CLI.
-- **Built-In Preflight & Dry Run**: `--check` verifies keys, One-Way position mode, warmup, and WebSocket stream; `--dry-run` simulates a full session using Binance's `new_order_test` endpoint without touching your live database or placing real orders.
-- **Reporting**: Logs `trades`, `equity`, and `candles` to SQLite (`live_trades.db`), generates daily CSV + HTML reports at `21:05 UTC` in `reports/`, and supports on-demand `--report daily` / `--report cumulative`.
+- **15 contracts, five per strategy**, with no symbol overlap inside a session.
+- Reproducible seeded assignment rotation with persistent assignment hashes.
+- Existing `BIAS_L`, `TP0.005`, and `GRID25_10` baseline signal logic preserved for research.
+- Event-driven backtesting with next-bar-open fills, fees, adverse slippage, funding, liquidity limits, and leverage caps.
+- Broker fills, commissions, funding, balances, and positions used for live accounting.
+- Three fixed **$1,000 paper sub-ledgers**, explicitly separated from actual Binance account equity.
+- Independent **+$5 net daily target per strategy**, without a shadow simulation.
+- No strategy-level loss stops; operational protections include a **10% portfolio daily disaster stop**, **3× gross-leverage cap**, stale-data halt, and reconciliation checks.
+- Anchored walk-forward research, untouched holdout, cost stress, block-bootstrap intervals, and Deflated Sharpe diagnostics.
+- Safe installer, guided setup, offline tests, and one consistent `quant-trader` command.
 
----
+## Quickstart
 
-## Repository Structure
+### Requirements
+
+- Python **3.10+**
+- A Binance Futures **Testnet** account: <https://testnet.binancefuture.com>
+- Testnet API key with **Futures Trading ON** and **Withdrawals OFF**
+- Binance Futures **One-Way Mode** (`dualSidePosition=false`)
+
+### Automated setup — Windows PowerShell
+
+```powershell
+git clone https://github.com/xzibit213/BTC-NYsession-3Combined.git
+cd BTC-NYsession-3Combined
+powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
+```
+
+### Automated setup — macOS/Linux
+
+```bash
+git clone https://github.com/xzibit213/BTC-NYsession-3Combined.git
+cd BTC-NYsession-3Combined
+sh scripts/setup.sh
+```
+
+The setup script creates `.venv`, installs the package in editable mode, runs offline tests, and creates safe local templates. It does **not** place orders.
+
+### Manual setup
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\python -m pip install -e .
+# macOS/Linux: .venv/bin/python -m pip install -e .
+
+# Run from the repository root so local config and .env are found.
+quant-trader setup
+```
+
+If your shell does not expose the command, use `python -m quant_trader` with the virtual environment's Python.
+
+## Configure and verify Testnet
+
+1. Edit `.env`:
+
+   ```dotenv
+   BINANCE_API_KEY=your_testnet_key
+   BINANCE_API_SECRET=your_testnet_secret
+   BINANCE_TESTNET=true
+   ```
+
+2. Validate credentials, account mode, server time, and all 15 contracts:
+
+   ```bash
+   quant-trader check
+   ```
+
+3. Validate order requests through Binance `new_order_test`—this does not create positions:
+
+   ```bash
+   quant-trader dry-run
+   ```
+
+Never commit `.env`. Logs, databases, downloaded data, and generated reports are ignored by Git.
+
+## Research workflow
+
+### 1. Download public historical data
+
+```bash
+quant-trader download --start 2023-01-01
+```
+
+Public klines and funding rates are cached under `data/`. Large first downloads can take time. Existing caches are updated incrementally and gaps are reported rather than forward-filled.
+
+### 2. Run the baseline backtest
+
+```bash
+quant-trader backtest --start 2023-01-01 --output backtest_results
+```
+
+For a shorter smoke test:
+
+```bash
+quant-trader backtest --start 2026-01-01 --end 2026-02-01 --output backtest_results/smoke
+```
+
+### 3. Stress execution costs
+
+```bash
+quant-trader backtest --start 2023-01-01 --stress
+```
+
+This runs 1×, 2×, and 3× the configured fee/slippage assumptions. Defaults are 5 bps commission and 1 bp adverse slippage per fill.
+
+### 4. Run walk-forward research
+
+```bash
+quant-trader research --start 2023-01-01 --train 180 --test 60 --holdout 90 --output research_results
+```
+
+Research evaluates baseline, overlay ablation, momentum, mean-reversion, EMA-filter, and time-exit variants. **No variant is automatically promoted to live trading.** Multiple folds and variants can require substantial runtime.
+
+Key outputs:
+
+- `research_results/research_summary.json`
+- `research_results/walk_forward_oos_equity.csv`
+- `research_results/trials.json`
+
+## Testnet live operation
+
+### Signal-only mode
+
+```bash
+quant-trader live --confirm-testnet
+```
+
+No market orders are placed. This mode validates data, assignments, signals, and reconciliation.
+
+### Order-enabled Testnet mode
+
+```bash
+quant-trader live --confirm-testnet --enable-orders
+```
+
+Both flags are intentional. This mode places **Testnet market orders** and flattens positions for session exits, daily targets, disaster stops, or operator shutdown. It does not use real funds and cannot enable Mainnet.
+
+The legacy `live_trader.py` is retained for reference. New installations should use only the `quant-trader` CLI.
+
+## Universe and rotation
+
+The fixed, ordered universe is:
 
 ```text
-.
-├── .agents/skills/live-trader/SKILL.md   # Antigravity agent skill
-├── .claude/
-│   ├── agents/live-trader.md             # Claude Code subagent
-│   └── skills/live-trader/SKILL.md       # Claude Code skill
-├── docs/live_trader_agent.md             # Full trading strategy specification
-├── tests/test_live_trader.py             # Offline unit & sizing tests
-├── .env.example                          # API key & environment template
-├── .gitignore                            # Keeps .env, .venv, logs, DB & reports private
-├── AGENTS.md                             # Antigravity workspace instructions
-├── CLAUDE.md                             # Claude Code workspace instructions
-├── README.md                             # This file
-├── live_trader.py                        # Main trader + CLI (--check, --dry-run, --report)
-└── requirements.txt                      # Python dependencies
+BTCUSDT ETHUSDT BNBUSDT XRPUSDT SOLUSDT
+DOGEUSDT ADAUSDT TRXUSDT LINKUSDT AVAXUSDT
+BCHUSDT LTCUSDT DOTUSDT NEARUSDT UNIUSDT
 ```
 
----
+For each UTC date, SHA256-based deterministic shuffling with seed `42` deals five unique contracts to each strategy. Assignments are persisted before trading and cannot silently change mid-session.
 
-## Quickstart (Using Antigravity or Claude Code)
+A fixed present-day universe has selection/survivorship risk. Backtests do not claim a point-in-time top-volume universe.
 
-1. Clone this repository and open the folder in **Antigravity** or **Claude Code**:
-   ```bash
-   git clone <your-repo-url>
-   cd <repo-folder>
-   ```
-2. Ask the IDE agent:
-   > *"Help me set up the live trader with my Binance API keys and run a dry run."*
-3. The agent will automatically:
-   - Check Python 3.10+ and install `requirements.txt` inside `.venv`
-   - Walk you through creating `.env` (Testnet vs Mainnet, required API permissions, One-Way Mode)
-   - Run unit tests, `python live_trader.py --check`, and `python live_trader.py --dry-run`
-   - Help you launch and monitor the `13:00–21:00 UTC` session
+## Accounting and reports
 
----
+Binance supplies actual fills, commissions, funding, account equity, and positions. Three internal ledgers start at exactly $1,000 each; these are paper allocations, not claims about the broker balance.
 
-## Manual Setup & Usage
-
-### 1. Prerequisites
-- Python **3.10+**
-- A **Binance Futures Testnet** account at https://testnet.binancefuture.com (recommended for forward testing)
-  - API Key permissions: **Futures Trading ON**, **Withdrawals OFF**
-  - Binance Futures Position Mode: **One-Way Mode** (`dualSidePosition: false`)
-
-### 2. Install Dependencies
-**Windows (PowerShell):**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-```
-
-**macOS / Linux:**
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+quant-trader report --type daily
+quant-trader report --type cumulative
+quant-trader report --type audit
 ```
 
-### 3. Configure `.env`
-Copy `.env.example` to `.env` and fill in your keys:
-```env
-BINANCE_API_KEY=your_binance_futures_api_key_here
-BINANCE_API_SECRET=your_binance_futures_api_secret_here
-BINANCE_TESTNET=true
-```
-> **Never commit `.env`** — it is excluded by `.gitignore`.
+Daily reports are also written to `reports/` during live operation. Audit output distinguishes:
 
-### 4. Verify & Dry Run
+- Paper strategy balances and equity.
+- Actual Binance wallet, margin, and unrealized balances.
+- External capital and unexplained differences.
+- Unassigned fills, position mismatches, and other audit events.
+
+An unexplained broker/local position mismatch or unresolved order blocks new entries instead of being hidden.
+
+## Operational behavior
+
+- Session: 13:00–21:00 UTC; `BIAS_L` ends at 16:00 UTC.
+- Each strategy stops and flattens its five books at +$5 net daily PnL.
+- Portfolio daily disaster stop: −10% from persisted session-start equity.
+- Gross exposure cap: 3× fresh Binance margin equity.
+- Closed-candle signals only; stale signals are not executed after reconnects.
+- Client order IDs make submissions auditable and idempotent.
+- Uncertain orders are reconciled before any resubmission.
+- UTC rollover creates new deterministic assignments after positions are flat.
+
+## Development
+
 ```bash
-# Run offline unit tests
-python -m unittest discover -s tests
-
-# Check API keys, One-Way position mode, 200-candle warmup, and WebSocket stream
-python live_trader.py --check
-
-# Run an isolated simulated session via Binance new_order_test (no real orders or DB writes)
-python live_trader.py --dry-run
+python -m pip install -e ".[dev]"
+python -m unittest discover -s tests -v
+# or: pytest
 ```
 
-### 5. Run Live Trader
-Start ~5 minutes before the session (`~12:55 UTC`):
-```bash
-# Testnet (BINANCE_TESTNET=true)
-python live_trader.py
+Important files:
 
-# Mainnet (requires BINANCE_TESTNET=false in .env + explicit confirmation flag)
-python live_trader.py --confirm-mainnet
-```
-Stop gracefully anytime with `Ctrl+C`.
-
-### 6. View Reports
-```bash
-python live_trader.py --report daily
-python live_trader.py --report cumulative
+```text
+quant_config.json             Non-secret configuration
+quant_trader/                 Research, execution, accounting, and CLI package
+scripts/setup.ps1             Windows installer
+scripts/setup.sh              macOS/Linux installer
+tests/                        Offline unit and synthetic integration tests
 ```
 
----
+## Known limitations
+
+- Historical funding uses actual published rates with regular bar-open price as a mark-price approximation; live funding comes from Binance income records.
+- Current exchange filters may be applied to historical simulations unless point-in-time rules are supplied.
+- Testnet liquidity and fills can differ materially from production markets.
+- Backtest results are research diagnostics, not deployment approval.
 
 ## Disclaimer
 
-This software is provided for educational and forward-testing purposes. Always validate on **Binance Futures Testnet** before considering live deployment. Futures trading carries substantial risk of loss.
+For research and Testnet use only. Futures trading involves substantial risk. No performance representation in this repository is a guarantee of future results.

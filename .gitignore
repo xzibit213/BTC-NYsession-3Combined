@@ -21,6 +21,19 @@ live_trader.log
 *.log
 reports/
 
+# Downloaded data and generated research artifacts
+data/
+backtest_results/
+backtest_test/
+research_results/
+research_test/
+*.lock
+
+# Packaging
+build/
+dist/
+*.egg-info/
+
 # OS & editor artifacts
 .DS_Store
 Thumbs.db

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "btc-ny-session-quant-trader"
+version = "2.0.0"
+description = "Audited multi-asset crypto strategy research and Binance USD-M Testnet execution"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "BTC NY Session contributors"}]
+dependencies = [
+  "binance-futures-connector>=4.0,<5",
+  "websocket-client>=1.6,<2",
+  "python-dotenv>=1.0,<2",
+  "pandas>=2.0,<4",
+  "numpy>=1.26,<3",
+  "requests>=2.31,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7,<10", "build>=1,<2"]
+
+[project.scripts]
+quant-trader = "quant_trader.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["quant_trader*"]
+
+[tool.setuptools.package-data]
+quant_trader = ["default_config.json", "default.env.example"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
